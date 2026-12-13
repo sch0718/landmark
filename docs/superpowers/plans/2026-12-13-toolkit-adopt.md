@@ -20,7 +20,7 @@
 - `src/server/library-sync/env.ts`: `SyncDeps` 타입과 `productionDeps()`를 지운다. 쓰는 곳은 `SessionDeps`·`defaultDeps()`로 바꾼다(`functions/api/sync`, `functions/api/agent`, 시험). `defaultDeps().fetch`가 이미 전역 fetch를 감싸므로 workerd `Illegal invocation`이 나지 않는다.
 - `src/server/library-sync/auth.ts` `sessionAuthFor`: DB 검사(`HttpError(503,'config')`)는 남기고, 검사 뒤 지금의 `env.DB as unknown as D1Database` 단언(`auth.ts:74`)을 `DB` 필드에만 적용해 `sessionAuthFromEnv({ ...env, DB: env.DB as unknown as D1Database }, deps, { redirectUris, fake, sessionHeader, defaultLabel, isAllowed })`로 바꾼다. `SyncEnv.DB`는 `MeetDb | undefined`라 단언 없이는 패키지의 `DB: D1Database`에 타입이 맞지 않는다. `fake`는 가짜 로그인이 켜졌을 때만 `{ keys, fetch, clientIds: FAKE_CLIENT_IDS, clientSecret: FAKE_CLIENT_SECRET }`를 넘기고, 꺼졌으면 옵션을 생략한다(`null`은 타입이 맞지 않음).
   - 공개 판정 `allowListOpen(env)`은 지금처럼 원본 `ctx.env`로 계산해 참일 때만 `isAllowed: () => true`를 넘긴다.
-  - 차이: toolkit은 `FIREBASE_PROJECT_ID`·`ALLOWED_EMAILS`를 trim하고 빈 `ALLOWED_EMAILS`를 `undefined`로 본다. 그래서 `ALLOWED_EMAILS=''`만 둔 경우가 「모두 거절」에서 「구글 제한 없음」으로 바뀐다. 운영은 두 변수가 모두 없어 해당 없으므로 막지 않고 toolkit 노트에 남긴다.
+  - 차이: toolkit은 `FIREBASE_PROJECT_ID`·`ALLOWED_EMAILS`를 trim하고 빈 `ALLOWED_EMAILS`를 `undefined`로 본다. 그래도 `parseAllowList(undefined)`가 빈 목록이고 `allowListOpen`은 원본 `''`를 보므로 `ALLOWED_EMAILS=''`은 지금처럼 모두 거절된다(동작 차이 없음).
 - `src/server/handler.ts`의 `globalFetch`는 **남긴다**. 동기화 밖의 지도·검색 함수 7곳이 쓰고, 이를 위해 그 함수들에 firebase-session을 끌어오는 것은 오히려 크다. 동기화 쪽 `env.ts`의 import만 없어진다.
 
 ## 2. 오픈소스 고지 — 바꾸지 않는다
