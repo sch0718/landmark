@@ -1,6 +1,6 @@
+import type { SessionDeps } from '@sch0718/firebase-session/worker';
 import type { BrowserContext, Route } from '@playwright/test';
 import { require as tsxRequire } from 'tsx/cjs/api';
-import type { SyncDeps } from '../../src/server/library-sync/env';
 import { createTestD1 } from '@sch0718/firebase-session/testing/d1';
 // Playwright의 ESM 로더 훅과 충돌하지 않도록 기존 약속 시험과 같은 방식으로 읽는다.
 const { handleSync } = tsxRequire(
@@ -34,7 +34,7 @@ export function createSyncServer() {
   const blocked = async () => {
     throw new Error('동기화 시험에서는 외부 통신을 쓰지 않아요');
   };
-  const deps: SyncDeps = {
+  const deps: SessionDeps = {
     now: Date.now,
     fetch: blocked,
     random: (n) => crypto.getRandomValues(new Uint8Array(n)),

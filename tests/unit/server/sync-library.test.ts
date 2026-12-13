@@ -330,11 +330,10 @@ it('90일 정리는 여행 참조 장소를 남기고 계정 지우기는 다른
 
 it('인증 라우트는 사용자 한도·본문 상한·off에서도 계정 삭제를 지킨다', async () => {
   const { handleSync } = await import('src/server/library-sync/router');
-  const { productionDeps } = await import('src/server/library-sync/env');
+  const { base64url, defaultDeps } = await import('@sch0718/firebase-session/worker');
   const { createFakeSocial } = await import('@sch0718/firebase-session/testing');
   const { socialAuthorizeUrl, socialNonce } = await import('@sch0718/firebase-session/client');
-  const { base64url } = await import('@sch0718/firebase-session/worker');
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.now = () => now;
   deps.log = () => {};
   const env = { DB: db, SYNC_DEV_FAKE_SOCIAL: '1', LIBRARY_SYNC: '' };
@@ -391,12 +390,12 @@ it('인증 라우트는 사용자 한도·본문 상한·off에서도 계정 삭
     redirectUri: 'http://localhost:8795/auth/callback',
   });
   expect(logged.status).toBe(200);
-  expect(logged.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(logged.headers.get('Cache-Control')).toBe('no-store');
   session.value = (await logged.json()).sessionId;
   const invalid = await call('/v1/sessions?others=1&x=1', 'DELETE');
   expect(invalid.status).toBe(400);
   expect(await invalid.json()).toEqual({ error: 'bad-request' });
-  expect(invalid.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(invalid.headers.get('Cache-Control')).toBe('no-store');
   expect((await call('/v1/library/push', 'POST', 'x'.repeat(1000001))).status).toBe(413);
   expect((await call('/v1/library/push', 'POST', body([place()]))).status).toBe(200);
   const me = await (await call('/v1/me')).json();
@@ -578,7 +577,7 @@ it.each(['current', 'others', 'id'] as const)(
       const response = await request(path, 0, 'DELETE');
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ revoked: 1 });
-      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
       const remaining = await server.db
         .prepare('SELECT device_id FROM library_devices ORDER BY device_id')
         .all();

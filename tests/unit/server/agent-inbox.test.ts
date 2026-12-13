@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { errorResponse, HttpError } from '@sch0718/firebase-session/worker';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +21,6 @@ import {
   readInboxItem,
   type InboxBody,
 } from 'src/server/agent/inbox';
-import { SyncHttpError, syncError } from 'src/server/library-sync/http';
 import { ensureSchema } from 'src/server/meet/db';
 import { hashToken } from 'src/server/meet/tokens';
 import { encodeShareHash, hashDoc } from 'src/share-viewer/encode';
@@ -114,7 +114,7 @@ describe('받은함 본문', () => {
     ['데이터의 줄바꿈', () => ({ ...body, d: `${body.d}\n` })],
     ['객체 데이터', () => ({ ...body, d: {} })],
   ])('%s를 422 invalid로 거절한다', (_name, value) => {
-    expect(() => parseInboxBody(value())).toThrowError(new SyncHttpError(422, 'invalid'));
+    expect(() => parseInboxBody(value())).toThrowError(new HttpError(422, 'invalid'));
     try {
       parseInboxBody(value());
     } catch (error) {
@@ -548,9 +548,9 @@ describe('받은함 목록과 읽기·삭제·정리', () => {
     } catch (error) {
       failure = error;
     }
-    const response = syncError(failure);
-    expect(response?.status).toBe(422);
-    const output = await response!.text();
+    const response = errorResponse(failure);
+    expect(response.status).toBe(422);
+    const output = await response.text();
     expect(output.includes(secret)).toBe(false);
     expect(output.includes(body.d)).toBe(false);
     expect(JSON.parse(output)).toEqual({ error: 'invalid' });

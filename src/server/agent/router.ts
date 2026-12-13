@@ -1,10 +1,15 @@
-import { base64url } from '@sch0718/firebase-session/worker';
+import {
+  base64url,
+  errorResponse,
+  HttpError,
+  json,
+  type SessionDeps,
+} from '@sch0718/firebase-session/worker';
 import { Schema } from 'effect';
 import { SHORT_ID_PATTERN } from '../../domain/share/short-link';
 import { safeParse } from '../../schema/parse';
 import { ApiError } from '../http';
-import type { SyncContext, SyncDeps } from '../library-sync/env';
-import { syncError, SyncHttpError, syncJson } from '../library-sync/http';
+import type { SyncContext } from '../library-sync/env';
 import { requireCounter } from '../library-sync/limits';
 import { parsePullQuery, pullChanges, PUSH_MAX_BYTES } from '../library-sync/library';
 import { ensureSchema } from '../meet/db';
@@ -31,7 +36,12 @@ export type AgentRoute = {
   allowWhenOff?: true;
   /** 값이 'off'인 AGENT_EDIT이면 토큰 검사 전에 막는다. */
   editSwitch?: true;
-  run(ctx: SyncContext, deps: SyncDeps, who: AgentPrincipal, params: string[]): Promise<Response>;
+  run(
+    ctx: SyncContext,
+    deps: SessionDeps,
+    who: AgentPrincipal,
+    params: string[],
+  ): Promise<Response>;
 };
 
 const shareSchema = Schema.Struct({ ...SHARE_CREATE_FIELDS, kind: Schema.Literal('trip') });
@@ -50,7 +60,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
         deps.now(),
         AGENT_LIMITS.whoami,
       );
-      return syncJson(200, {
+      return json(200, {
         name: who.tokenName,
         scopes: who.scopes,
         expiresAt: who.expiresAt,
@@ -68,11 +78,11 @@ export const AGENT_ROUTES: AgentRoute[] = [
       await requireCounter(ctx.env.DB!, 'agent-inbox', who.userId, now, AGENT_LIMITS.inbox);
       const body = parseInboxBody(await readLimitedJson(ctx.request, SHARE_REQUEST_MAX_BYTES));
       const existing = await findPendingInbox(ctx.env.DB!, who.userId, body.key, now);
-      if (existing) return syncJson(200, existing);
+      if (existing) return json(200, existing);
       const meta = await checkInboxDoc(body.d);
       const result = await putInbox(ctx.env.DB!, who, body, meta, base64url(deps.random(12)), now);
       ctx.waitUntil(pruneInbox(ctx.env.DB!, now).catch(() => undefined));
-      return syncJson(result.created ? 201 : 200, result);
+      return json(result.created ? 201 : 200, result);
     },
   },
   {
@@ -81,7 +91,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
     pattern: '/v1/share',
     scope: 'share:create',
     async run(ctx, deps, who) {
-      if (ctx.env.SHARE_SHORT === 'off') throw new SyncHttpError(503, 'off');
+      if (ctx.env.SHARE_SHORT === 'off') throw new HttpError(503, 'off');
       const now = deps.now();
       await requireCounter(ctx.env.DB!, 'agent-share', who.userId, now, AGENT_LIMITS.share);
       const parsed = safeParse(
@@ -89,7 +99,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
         await readLimitedJson(ctx.request, SHARE_REQUEST_MAX_BYTES),
         { onExcessProperty: 'error' },
       );
-      if (!parsed.success) throw new SyncHttpError(422, 'invalid');
+      if (!parsed.success) throw new HttpError(422, 'invalid');
       const { deleteToken, ...input } = parsed.data;
       const result = await insertShareLink(
         ctx.env.DB!,
@@ -98,7 +108,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
       );
       if (result.created)
         ctx.waitUntil(pruneExpiredShares(ctx.env.DB!, new Date(now), 20).catch(() => undefined));
-      return syncJson(result.created ? 201 : 200, result);
+      return json(result.created ? 201 : 200, result);
     },
   },
   {
@@ -116,14 +126,14 @@ export const AGENT_ROUTES: AgentRoute[] = [
         AGENT_LIMITS.shareDelete,
       );
       const id = params[0]!;
-      if (!SHORT_ID_PATTERN.test(id)) throw new SyncHttpError(404, 'not-found');
+      if (!SHORT_ID_PATTERN.test(id)) throw new HttpError(404, 'not-found');
       const deleteToken = ctx.request.headers.get('X-Delete-Token');
       if (!deleteToken || !/^[A-Za-z0-9_-]{43}$/.test(deleteToken))
-        throw new SyncHttpError(400, 'bad-json');
+        throw new HttpError(400, 'bad-json');
       const result = await deleteShareLink(ctx.env.DB!, id, deleteToken);
-      if (result === 'forbidden') throw new SyncHttpError(403, 'delete-token');
-      if (result === 'not-found') throw new SyncHttpError(404, 'not-found');
-      return syncJson(204, null);
+      if (result === 'forbidden') throw new HttpError(403, 'delete-token');
+      if (result === 'not-found') throw new HttpError(404, 'not-found');
+      return json(204, null);
     },
   },
   {
@@ -135,8 +145,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
       const now = deps.now();
       const url = new URL(ctx.request.url);
       // 에이전트 읽기는 기기 동기화가 아니라 서버 사본 읽기다.
-      if (url.searchParams.has('device'))
-        throw new SyncHttpError(422, 'invalid', { path: 'device' });
+      if (url.searchParams.has('device')) throw new HttpError(422, 'invalid', { path: 'device' });
       const query = parsePullQuery(url);
       await requireCounter(
         ctx.env.DB!,
@@ -146,11 +155,11 @@ export const AGENT_ROUTES: AgentRoute[] = [
         AGENT_LIMITS.libraryRead,
       );
       const result = await pullChanges(ctx.env.DB!, who, { ...query, deviceId: null }, now);
-      if ('resync' in result) return syncJson(410, { error: 'resync', purgedRev: result.resync });
+      if ('resync' in result) return json(410, { error: 'resync', purgedRev: result.resync });
       return new Response(result.body, {
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'private, no-store',
+          'Cache-Control': 'no-store',
         },
       });
     },
@@ -169,7 +178,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
         now,
         AGENT_LIMITS.libraryRead,
       );
-      return syncJson(200, { changes: await listChanges(ctx.env.DB!, who.userId, now) });
+      return json(200, { changes: await listChanges(ctx.env.DB!, who.userId, now) });
     },
   },
   {
@@ -191,7 +200,7 @@ export const AGENT_ROUTES: AgentRoute[] = [
       );
       const reply = await editItems(ctx.env.DB!, who, body, now);
       ctx.waitUntil(pruneChanges(ctx.env.DB!, who.userId, now).catch(() => undefined));
-      return syncJson(200, reply);
+      return json(200, reply);
     },
   },
   {
@@ -210,12 +219,12 @@ export const AGENT_ROUTES: AgentRoute[] = [
         now,
         AGENT_LIMITS.libraryRead,
       );
-      return syncJson(200, await undoChanges(ctx.env.DB!, who, target, now));
+      return json(200, await undoChanges(ctx.env.DB!, who, target, now));
     },
   },
 ];
 
-export async function handleAgent(ctx: SyncContext, deps: SyncDeps): Promise<Response> {
+export async function handleAgent(ctx: SyncContext, deps: SessionDeps): Promise<Response> {
   const start = deps.now();
   const path = new URL(ctx.request.url).pathname.replace(/^\/api\/agent/, '');
   let pattern = 'unknown';
@@ -225,30 +234,28 @@ export async function handleAgent(ctx: SyncContext, deps: SyncDeps): Promise<Res
     const matched = AGENT_ROUTES.filter((route) => route.path.test(path));
     const route = matched.find((candidate) => candidate.method === ctx.request.method);
     if (!route)
-      throw new SyncHttpError(matched.length ? 405 : 404, matched.length ? 'method' : 'not-found');
+      throw new HttpError(matched.length ? 405 : 404, matched.length ? 'method' : 'not-found');
     pattern = route.pattern;
-    if (ctx.request.headers.has('Origin')) throw new SyncHttpError(403, 'origin');
-    if (!ctx.env.DB) throw new SyncHttpError(503, 'config');
+    if (ctx.request.headers.has('Origin')) throw new HttpError(403, 'origin');
+    if (!ctx.env.DB) throw new HttpError(503, 'config');
     await ensureSchema(ctx.env.DB);
-    if (ctx.env.AGENT_API === 'off' && !route.allowWhenOff) throw new SyncHttpError(503, 'off');
-    if (route.editSwitch && ctx.env.AGENT_EDIT === 'off') throw new SyncHttpError(503, 'off');
+    if (ctx.env.AGENT_API === 'off' && !route.allowWhenOff) throw new HttpError(503, 'off');
+    if (route.editSwitch && ctx.env.AGENT_EDIT === 'off') throw new HttpError(503, 'off');
     const who = await requireAgentToken(ctx, deps, route.scope);
     response = await route.run(ctx, deps, who, route.path.exec(path)!.slice(1));
   } catch (error) {
     if (error instanceof ApiError && error.code === 'TOO_LARGE')
-      response = syncJson(413, { error: 'too-large' });
+      response = json(413, { error: 'too-large' });
     else if (error instanceof ApiError && error.code === 'BAD_REQUEST')
-      response = syncJson(400, { error: 'bad-json' });
+      response = json(400, { error: 'bad-json' });
     else {
-      const known = syncError(error);
-      if (known) response = known;
-      else {
+      response = errorResponse(error);
+      if (response.status === 500) {
         const d1 = error instanceof Error ? /^(D1_[A-Z_]+)/.exec(error.message)?.[1] : undefined;
         diagnostic = {
           error: error instanceof Error ? error.name : typeof error,
           ...(d1 ? { d1 } : {}),
         };
-        response = syncJson(500, { error: 'internal' });
       }
     }
   }

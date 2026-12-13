@@ -2355,7 +2355,7 @@ The **licensor** is the individual or entity offering these terms, and the **sof
 **Use** means anything you do with the software requiring one of your licenses.
 
 ========================================================================
-@sch0718/firebase-session@0.5.0
+@sch0718/firebase-session@0.7.0
 License: PolyForm-Noncommercial-1.0.0
 Source: https://github.com/sch0718/sch0718-toolkit-web
 ------------------------------------------------------------------------
@@ -3673,7 +3673,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-jose@6.2.14
+jose@6.3.1
 License: MIT
 Source: panva/jose
 ------------------------------------------------------------------------

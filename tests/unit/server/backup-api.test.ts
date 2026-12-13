@@ -159,8 +159,8 @@ it.each(['AUTO_BACKUP', 'LIBRARY_SYNC'] as const)(
   async (flag) => {
     await request('POST', validBody());
     const { handleSync } = await import('src/server/library-sync/router');
-    const { productionDeps } = await import('src/server/library-sync/env');
-    const deps = productionDeps();
+    const { defaultDeps } = await import('@sch0718/firebase-session/worker');
+    const deps = defaultDeps();
     deps.log = () => {};
     const call = (method: string, suffix = '') =>
       handleSync(

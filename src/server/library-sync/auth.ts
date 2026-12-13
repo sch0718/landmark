@@ -1,17 +1,18 @@
 import {
-  createSessionAuth,
-  publicSessionId,
+  HttpError,
   parseRedirectUris,
-  socialLoginOptions,
+  publicSessionId,
+  sessionAuthFromEnv,
   type D1Database,
   type SessionAuth,
+  type SessionDeps,
 } from '@sch0718/firebase-session/worker';
-import type { SyncContext, SyncDeps } from './env';
-import { isLocalRequest, SyncHttpError } from './http';
+import type { SyncContext } from './env';
 import {
   createFakeSocial,
   FAKE_CLIENT_IDS,
   FAKE_CLIENT_SECRET,
+  isLocalRequest,
 } from '@sch0718/firebase-session/testing';
 export const SYNC_SESSION_HEADER = 'X-Landmark-Session';
 export type SyncUser = {
@@ -37,7 +38,7 @@ export function redirectUrisFor(ctx: SyncContext): string[] {
     ctx.env.SYNC_REDIRECT_URIS ?? [new URL(ctx.request.url).origin + '/auth/callback'],
   );
 }
-/** 허용 목록 변수가 둘 다 없으면(정의되지 않음) 누구나 쓴다. 하나라도 있으면 목록 안만(빈 값은 모두 거절). */
+/** 허용 목록 변수가 둘 다 정의되지 않았으면 모든 계정을 허용한다. */
 export function allowListOpen(env: SyncContext['env']): boolean {
   return env.ALLOWED_EMAILS === undefined && env.ALLOWED_ACCOUNTS === undefined;
 }
@@ -50,41 +51,28 @@ export function providerStatus(ctx: SyncContext) {
     devFake,
   };
 }
-export function sessionAuthFor(ctx: SyncContext, deps: SyncDeps): SessionAuth {
-  if (!ctx.env.DB) throw new SyncHttpError(503, 'config');
-  const status = providerStatus(ctx);
-  const fake = status.devFake ? fakeSocial(deps.now) : null;
-  const redirectUris = redirectUrisFor(ctx);
+export function sessionAuthFor(ctx: SyncContext, deps: SessionDeps): SessionAuth {
   const env = ctx.env;
-  const social = socialLoginOptions({
-    allowedAccounts: env.ALLOWED_ACCOUNTS,
-    kakao: {
-      clientId: fake ? FAKE_CLIENT_IDS.kakao : env.KAKAO_CLIENT_ID,
-      clientSecret: fake ? FAKE_CLIENT_SECRET : env.KAKAO_CLIENT_SECRET,
-    },
-    naver: {
-      clientId: fake ? FAKE_CLIENT_IDS.naver : env.NAVER_CLIENT_ID,
-      clientSecret: fake ? FAKE_CLIENT_SECRET : env.NAVER_CLIENT_SECRET,
-    },
-    redirectUris,
-    keys: fake?.keys ?? deps.socialKeys,
-    fetch: fake?.fetch ?? deps.fetch,
-  });
-  return createSessionAuth({
-    db: env.DB as unknown as D1Database,
-    projectId: env.FIREBASE_PROJECT_ID ?? '',
-    allowedEmails: env.ALLOWED_EMAILS,
-    certs: deps.certs,
+  if (!env.DB) throw new HttpError(503, 'config');
+  const fake = devFakeEnabled(ctx) ? fakeSocial(deps.now) : undefined;
+  return sessionAuthFromEnv({ ...env, DB: env.DB as unknown as D1Database }, deps, {
+    redirectUris: redirectUrisFor(ctx),
+    ...(fake
+      ? {
+          fake: {
+            keys: fake.keys,
+            fetch: fake.fetch,
+            clientIds: FAKE_CLIENT_IDS,
+            clientSecret: FAKE_CLIENT_SECRET,
+          },
+        }
+      : {}),
     sessionHeader: SYNC_SESSION_HEADER,
     defaultLabel: '이름 없는 기기',
-    now: deps.now,
-    random: deps.random,
-    uuid: deps.uuid,
-    social,
     ...(allowListOpen(env) ? { isAllowed: () => true } : {}),
   });
 }
-export async function requireSyncUser(ctx: SyncContext, deps: SyncDeps): Promise<SyncUser> {
+export async function requireSyncUser(ctx: SyncContext, deps: SessionDeps): Promise<SyncUser> {
   const auth = await sessionAuthFor(ctx, deps).authenticate(ctx.request);
   const provider = auth.user.provider ?? 'google';
   return {

@@ -221,12 +221,12 @@ describe('세션 AI 연결 경로', () => {
       const issued = await issue();
       const user = await userId(issued.token);
       const { issueAgentToken } = await import('src/server/agent/tokens');
-      const { productionDeps } = await import('src/server/library-sync/env');
+      const { defaultDeps } = await import('@sch0718/firebase-session/worker');
       const lib = await issueAgentToken(
         server.db,
         user,
         { name: '보관함', scopes: ['library:read', 'library:write'] },
-        productionDeps(),
+        defaultDeps(),
       );
       secrets.push(lib.token);
       const doc = {

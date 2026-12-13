@@ -1,3 +1,4 @@
+import { HttpError } from '@sch0718/firebase-session/worker';
 import {
   decodeItem,
   itemKey,
@@ -11,7 +12,6 @@ import { stampChangedFields } from '../../domain/library-sync/stamp';
 import { keepMissingFields, OPTIONAL_FIELD_EMPTY } from '../../domain/library-sync/merge';
 import type { Trip } from '../../schema/trip';
 import { idPattern, LIBRARY_QUOTA, pushItems, type PushItem } from '../library-sync/library';
-import { SyncHttpError } from '../library-sync/http';
 import type { MeetDb } from '../meet/db';
 import { CHANGES_KEEP_MS, listRequestChanges, recordChanges, type ChangeRow } from './changes';
 
@@ -59,7 +59,7 @@ export type EditResult = {
 export type EditReply = { rev: number; results: EditResult[] };
 
 function invalid(path: string): never {
-  throw new SyncHttpError(422, 'invalid', { path });
+  throw new HttpError(422, 'invalid', { path });
 }
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { HttpError } from '@sch0718/firebase-session/worker';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   editItems,
@@ -8,7 +9,6 @@ import {
 } from 'src/server/agent/library-edit';
 import { pushItems } from 'src/server/library-sync/library';
 import { ensureSchema } from 'src/server/meet/db';
-import { SyncHttpError } from 'src/server/library-sync/http';
 import type { ItemKind } from 'src/domain/library-sync/items';
 import type { Place } from 'src/schema/library';
 import type { Trip } from 'src/schema/trip';
@@ -266,7 +266,7 @@ it('같은 kind:id 두 번과 51개 요청은 요청 전체를 422 invalid로 �
     put('place', place('place' + String(i).padStart(5, '0'))),
   );
   const error = await edit(many).catch((e: unknown) => e);
-  expect(error).toBeInstanceOf(SyncHttpError);
+  expect(error).toBeInstanceOf(HttpError);
   expect(error).toMatchObject({ status: 422, code: 'invalid', extra: { path: 'ops' } });
   await expect(
     editItems(db, who, { v: 1, requestId: 'x', ops: [put('place', place())] }, now),
@@ -663,7 +663,7 @@ it('되돌리기: ids가 상한을 넘으면 요청 전체를 422 invalid(ids)�
       return e;
     }
   })();
-  expect(error).toBeInstanceOf(SyncHttpError);
+  expect(error).toBeInstanceOf(HttpError);
   expect(error).toMatchObject({ status: 422, code: 'invalid', extra: { path: 'ids' } });
   expect(parseUndoBody({ ids: ids.slice(1) })).toEqual({ ids: ids.slice(1) });
 });

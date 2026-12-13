@@ -1,9 +1,10 @@
 // @vitest-environment node
+import { defaultDeps } from '@sch0718/firebase-session/worker';
 import { expect, it } from 'vitest';
 import { handleSync } from 'src/server/library-sync/router';
 import { providerStatus, redirectUrisFor } from 'src/server/library-sync/auth';
 import { isSyncOrigin } from 'src/server/library-sync/http';
-import { productionDeps, type SyncContext } from 'src/server/library-sync/env';
+import type { SyncContext } from 'src/server/library-sync/env';
 import { createTestD1 } from '@sch0718/firebase-session/testing/d1';
 const db = createTestD1();
 const ctx = (
@@ -60,7 +61,7 @@ it.each<[string, string]>([
   context.request = new Request('https://landmark.sch0718.dev/api/sync/v1/status', {
     headers: { [header]: value, 'Sec-Fetch-Site': 'same-origin' },
   });
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const response = await handleSync(context, deps);
   expect(response.status).toBe(403);
@@ -71,7 +72,7 @@ it('같은 출처 메타데이터가 있는 운영 status GET은 200이다', asy
   context.request = new Request('https://landmark.sch0718.dev/api/sync/v1/status', {
     headers: { 'Sec-Fetch-Site': 'same-origin' },
   });
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const response = await handleSync(context, deps);
   expect(response.status).toBe(200);
@@ -82,7 +83,7 @@ it('출처 헤더가 없는 운영 로그인 POST는 403이다', async () => {
   context.request = new Request('https://landmark.sch0718.dev/api/sync/v1/session/social', {
     method: 'POST',
   });
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const response = await handleSync(context, deps);
   expect(response.status).toBe(403);
@@ -128,11 +129,11 @@ it('공급자 설정과 콜백 주소를 검사한다', () => {
   ).toEqual(['https://example.com/auth/callback']);
 });
 it('스위치·설정·메서드·출처와 no-store를 지킨다', async () => {
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const off = await handleSync(ctx('/v1/status', { LIBRARY_SYNC: 'off' }), deps);
   expect(await off.json()).toMatchObject({ enabled: false, reason: 'off' });
-  expect(off.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(off.headers.get('Cache-Control')).toBe('no-store');
   expect(await (await handleSync(ctx('/v1/status'), deps)).json()).toMatchObject({
     reason: 'config',
   });
@@ -152,7 +153,7 @@ it('스위치·설정·메서드·출처와 no-store를 지킨다', async () => 
   expect((await handleSync(bad, deps)).status).toBe(403);
 });
 it('off 상태 생성 경로 503도 로그 path에 패턴을 남긴다', async () => {
-  const deps = productionDeps();
+  const deps = defaultDeps();
   const logs: string[] = [];
   deps.log = (m: string) => logs.push(m);
   for (const path of ['/v1/session', '/v1/session/social']) {
@@ -162,7 +163,7 @@ it('off 상태 생성 경로 503도 로그 path에 패턴을 남긴다', async (
   }
 });
 it('로그인 61번째는 공급자 호출 전에 제한한다', async () => {
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   let response: Response | undefined;
   for (let i = 0; i < 61; i++)

@@ -1,8 +1,7 @@
-import { readJson } from '@sch0718/firebase-session/worker';
+import { HttpError, json, readJson, type SessionDeps } from '@sch0718/firebase-session/worker';
 import type { MeetDb } from '../meet/db';
 import { requireSyncUser } from './auth';
-import type { SyncEnv, SyncDeps, SyncContext } from './env';
-import { SyncHttpError, syncJson } from './http';
+import type { SyncEnv, SyncContext } from './env';
 import { requireCounter } from './limits';
 import type { SyncRoute } from './router';
 
@@ -47,14 +46,14 @@ export function storedBytesOf(data: string): number {
   return (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
 }
 export function splitParts(data: string): string[] {
-  if (!data.length) throw new SyncHttpError(422, 'invalid', { path: 'data' });
+  if (!data.length) throw new HttpError(422, 'invalid', { path: 'data' });
   const parts: string[] = [];
   for (let i = 0; i < data.length; i += BACKUP_PART_CHARS)
     parts.push(data.slice(i, i + BACKUP_PART_CHARS));
   return parts;
 }
 function invalid(path: string): never {
-  throw new SyncHttpError(422, 'invalid', { path });
+  throw new HttpError(422, 'invalid', { path });
 }
 function record(value: unknown, path: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid(path);
@@ -85,7 +84,7 @@ export function parseBackupBody(value: unknown): BackupBody {
   if (b.v !== 1) invalid('v');
   if (b.format !== 1) invalid('format');
   if (typeof b.data === 'string' && b.data.length > BACKUP_MAX_DATA_CHARS)
-    throw new SyncHttpError(413, 'too-large');
+    throw new HttpError(413, 'too-large');
   if (
     typeof b.data !== 'string' ||
     !b.data.startsWith('H4sI') ||
@@ -93,7 +92,7 @@ export function parseBackupBody(value: unknown): BackupBody {
     !/^[A-Za-z0-9+/]+={0,2}$/.test(b.data)
   )
     invalid('data');
-  if (storedBytesOf(b.data) > BACKUP_MAX_STORED_BYTES) throw new SyncHttpError(413, 'too-large');
+  if (storedBytesOf(b.data) > BACKUP_MAX_STORED_BYTES) throw new HttpError(413, 'too-large');
   if (!integer(b.rawBytes, 1, BACKUP_MAX_RAW_BYTES)) invalid('rawBytes');
   if (!matches(b.contentHash, /^[0-9a-z]{1,16}$/)) invalid('contentHash');
   const counts = record(b.counts, 'counts');
@@ -122,7 +121,7 @@ export function parseBackupBody(value: unknown): BackupBody {
     invalid('ifMatch');
   return { ...(b as BackupBody), deviceLabel: b.deviceLabel.trim() };
 }
-export function newBackupId(deps: Pick<SyncDeps, 'random'>): string {
+export function newBackupId(deps: Pick<SessionDeps, 'random'>): string {
   return Array.from(deps.random(8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 type MetaRow = {
@@ -238,7 +237,7 @@ export async function writeBackup(
     db.prepare('SELECT id FROM library_backups WHERE user_id = ?1').bind(userId),
   ])) as { results: { id: string }[] }[];
   // 배치 커밋 뒤 다른 쓰기가 들어와도 이 트랜잭션의 성공 여부는 바뀌지 않는다.
-  if (results.at(-1)?.results[0]?.id !== id) throw new SyncHttpError(409, 'backup-changed');
+  if (results.at(-1)?.results[0]?.id !== id) throw new HttpError(409, 'backup-changed');
   return {
     id,
     createdAt: now,
@@ -264,8 +263,8 @@ export async function readBackupData(
     .bind(userId)
     .all<{ id: string; parts: number; idx: number; data: string }>();
   if (!results.length) {
-    if ((await readBackupMeta(db, userId)) === null) throw new SyncHttpError(404, 'no-backup');
-    throw new SyncHttpError(409, 'backup-changed');
+    if ((await readBackupMeta(db, userId)) === null) throw new HttpError(404, 'no-backup');
+    throw new HttpError(409, 'backup-changed');
   }
   const first = results[0]!;
   if (
@@ -273,7 +272,7 @@ export async function readBackupData(
     first.parts !== results.length ||
     results.some((r, i) => r.idx !== i)
   )
-    throw new SyncHttpError(409, 'backup-changed');
+    throw new HttpError(409, 'backup-changed');
   return '{"id":"' + first.id + '","data":"' + results.map((r) => r.data).join('') + '"}';
 }
 export async function deleteBackup(db: MeetDb, userId: string): Promise<void> {
@@ -291,11 +290,10 @@ export function parseDataQuery(url: URL): { id: string | null } {
   return { id };
 }
 /** 요청을 준비한 계정과 인증이 끝난 계정이 다르면 적용하지 않는다. 옛 요청의 머리글 생략은 허용한다. */
-export async function requireBackupUser(ctx: SyncContext, deps: SyncDeps) {
+export async function requireBackupUser(ctx: SyncContext, deps: SessionDeps) {
   const user = await requireSyncUser(ctx, deps);
   const expected = ctx.request.headers.get('X-Landmark-Backup-User');
-  if (expected !== null && expected !== user.userId)
-    throw new SyncHttpError(401, 'reauth-required');
+  if (expected !== null && expected !== user.userId) throw new HttpError(401, 'reauth-required');
   return user;
 }
 
@@ -309,7 +307,7 @@ export const BACKUP_ROUTES: SyncRoute[] = [
       const now = deps.now();
       const user = await requireBackupUser(ctx, deps);
       await requireCounter(ctx.env.DB!, 'backup-read', user.userId, now, BACKUP_LIMITS.read);
-      return syncJson(200, {
+      return json(200, {
         now,
         writable: backupWritable(ctx.env),
         maxStoredBytes: BACKUP_MAX_STORED_BYTES,
@@ -323,11 +321,11 @@ export const BACKUP_ROUTES: SyncRoute[] = [
     pattern: '/v1/backup',
     async run(ctx, deps) {
       const now = deps.now();
-      if (ctx.env.AUTO_BACKUP === 'off') throw new SyncHttpError(503, 'off');
+      if (ctx.env.AUTO_BACKUP === 'off') throw new HttpError(503, 'off');
       const user = await requireBackupUser(ctx, deps);
       const body = parseBackupBody(await readJson(ctx.request, BACKUP_MAX_BODY_BYTES));
       await requireCounter(ctx.env.DB!, 'backup-write', user.userId, now, BACKUP_LIMITS.write);
-      return syncJson(200, {
+      return json(200, {
         now,
         backup: await writeBackup(ctx.env.DB!, user.userId, body, newBackupId(deps), now),
       });
@@ -346,7 +344,7 @@ export const BACKUP_ROUTES: SyncRoute[] = [
       return new Response(await readBackupData(ctx.env.DB!, user.userId, id), {
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'private, no-store',
+          'Cache-Control': 'no-store',
         },
       });
     },
@@ -359,7 +357,7 @@ export const BACKUP_ROUTES: SyncRoute[] = [
     async run(ctx, deps) {
       const user = await requireBackupUser(ctx, deps);
       await deleteBackup(ctx.env.DB!, user.userId);
-      return syncJson(204, null);
+      return json(204, null);
     },
   },
 ];
