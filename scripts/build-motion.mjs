@@ -2,14 +2,9 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 import { Buffer } from 'node:buffer';
 import console from 'node:console';
+import { helpDocs } from '@sch0718/motion-kit';
 import { renderHero } from './motion/hero.mjs';
-import {
-  HELP_PAGES,
-  renderHelp,
-  renderHelpContent,
-  renderHelpIndex,
-  renderHelpMarkdown,
-} from './motion/help.mjs';
+import { HELP_PAGES, renderHelp } from './motion/help.mjs';
 
 // README 소개 그림(docs/readme/hero-*.svg)과 메뉴별 도움말 그림(public/help/img/*-*.svg)을
 // 라이트·다크 두 장씩 만들고, 도움말 글(docs/help/*.md)과 앱 도움말 데이터도 같은 단계 정의로 만든다.
@@ -36,6 +31,7 @@ for (const mode of ['light', 'dark']) {
     await write(`public/help/img/${page.id}-${mode}.svg`, renderHelp(page, mode));
   }
 }
-for (const page of HELP_PAGES) await write(`docs/help/${page.id}.md`, renderHelpMarkdown(page));
-await write('docs/help/README.md', renderHelpIndex(HELP_PAGES));
-await write('src/sections/help/help-content.ts', renderHelpContent(HELP_PAGES));
+const docs = helpDocs({ appName: '랜드마크', cmd: 'yarn build:motion' });
+for (const page of HELP_PAGES) await write(`docs/help/${page.id}.md`, docs.markdown(page));
+await write('docs/help/README.md', docs.index(HELP_PAGES));
+await write('src/sections/help/help-content.ts', docs.content(HELP_PAGES));

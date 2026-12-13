@@ -49,13 +49,13 @@ yarn install --frozen-lockfile  # .yarnrc의 ignore-engines가 적용된다
 | --- | --- | --- |
 | `@sch0718/kakao-share` | `0.1.1` | 카카오톡 공유(`src/sections/share-export/kakao.ts`) |
 | `@sch0718/seen-store` | `0.1.0` | 처음 안내 기록(`src/services/help-seen.ts`). 기기 키 `tripmap:help-seen:v1`을 그대로 넘겨 기존 기록을 이어 씁니다 |
-| `@sch0718/firebase-session` | `0.5.0` | 보관함 동기화 로그인·기기 세션(`src/server/library-sync/`, `src/services/library-sync/`) |
-| `@sch0718/motion-kit` | `0.1.0`(devDependency) | 움직이는 그림 생성기(`scripts/motion/`, 아래) |
+| `@sch0718/firebase-session` | `0.7.0` | 보관함 동기화 로그인·기기 세션(`src/server/library-sync/`, `src/services/library-sync/`) |
+| `@sch0718/motion-kit` | `0.2.0`(devDependency) | 움직이는 그림 생성기(`scripts/motion/`, 아래) |
 | `@sch0718/token-check` | `0.1.0`(devDependency) | 테마 대비 시험의 WCAG 대비 계산(`tests/unit/theme/contrast.test.ts`). 예전 `src/theme/contrast.ts`를 대신합니다 |
 
 `.npmrc`는 `@sch0718/*`만 GitHub Packages에서 받도록 합니다.
 
-README·도움말의 움직이는 그림 생성기(`yarn build:motion`)의 기반 함수(`at`·`text`·`textWidth`·`effects`·`motionCss`·`svgDocument`)는 `@sch0718/motion-kit@0.1.0`을 정확한 버전으로 고정한 devDependency로 씁니다. 원본은 같은 저장소의 `packages/motion-kit`이며 Node 빌드 스크립트 전용이라 앱 JS에는 들어가지 않습니다. 장면 문구·좌표·팔레트와 `chip`·`card`·`mapBase` 같은 랜드마크 고유 그리기 도구는 `scripts/motion/`에 남깁니다. 패키지 버전을 올릴 때는 `yarn add --dev --exact @sch0718/motion-kit@<버전>`으로 바꾼 뒤(`--dev`를 빼면 dependencies로 옮겨져 고지 대상이 됩니다) `yarn build:motion`을 돌리고 `git diff`로 생성물 변화가 의도한 것인지 확인합니다.
+README·도움말의 움직이는 그림 생성기(`yarn build:motion`)의 기반 함수(`at`·`text`·`textWidth`·`effects`·`motionCss`·`svgDocument`·`helpDocs`)는 `@sch0718/motion-kit@0.2.0`을 정확한 버전으로 고정한 devDependency로 씁니다. 원본은 같은 저장소의 `packages/motion-kit`이며 Node 빌드 스크립트 전용이라 앱 JS에는 들어가지 않습니다. 장면 문구·좌표·팔레트와 `chip`·`card`·`mapBase` 같은 랜드마크 고유 그리기 도구는 `scripts/motion/`에 남깁니다. 패키지 버전을 올릴 때는 `yarn add --dev --exact @sch0718/motion-kit@<버전>`으로 바꾼 뒤(`--dev`를 빼면 dependencies로 옮겨져 고지 대상이 됩니다) `yarn build:motion`을 돌리고 `git diff`로 생성물 변화가 의도한 것인지 확인합니다.
 
 GitHub Packages는 패키지 공개 여부와 관계없이 설치에 토큰이 필요하며 classic 토큰만 지원합니다. `read:packages` 권한만 준 classic 토큰을 로컬 셸의 `GITHUB_PACKAGES_TOKEN`(`export GITHUB_PACKAGES_TOKEN=…`)과 Cloudflare Pages 빌드 환경변수에 넣습니다. Pages는 Production·Preview 둘 다 비밀값으로 등록합니다. 토큰 값은 저장소·로그에 적지 않습니다.
 
@@ -278,7 +278,7 @@ curl -s -H 'Origin: http://localhost:8795' http://localhost:8795/api/sync/v1/sta
 
 #### API와 한도
 
-모든 경로는 `/api/sync` 아래이며 응답은 `Cache-Control: private, no-store`입니다. 세션 헤더는 `X-Landmark-Session`, Google은 Firebase ID 토큰도 보냅니다. 보관함 schema 2와 백업 형식은 그대로이고 동기화 기록·세션은 백업에 넣지 않습니다.
+모든 경로는 `/api/sync` 아래이며 응답은 `Cache-Control: no-store`입니다. 세션 헤더는 `X-Landmark-Session`, Google은 Firebase ID 토큰도 보냅니다. 보관함 schema 2와 백업 형식은 그대로이고 동기화 기록·세션은 백업에 넣지 않습니다.
 
 | 요청 | 동작 |
 | --- | --- |
@@ -309,7 +309,7 @@ npx wrangler d1 execute landmark --remote --command "SELECT version FROM schema_
 
 관리자는 라벨 고치기 창의 `추천으로 게시`로 라벨의 현재 장소를 공개하고, 모든 사용자는 보관함의 추천 카드나 지도의 ☆ 핀에서 골라 담습니다. 라벨 관리 아래의 `게시한 추천`에서 제목·설명·기간을 수정하거나 확인 후 내릴 수 있습니다. 관리자 화면은 로그인 뒤 관리자 목록 API가 성공했을 때만 보입니다. `ADMIN_ACCOUNTS`는 로그인 허용 목록과 별개이며 Pages 서버 변수로 등록합니다. 운영 변수 등록과 재배포는 운영자가 합니다.
 
-경로는 모두 `/api/sync` 아래입니다. 읽기와 관리자 응답은 브라우저에 `Cache-Control: private, no-store`로 보냅니다.
+경로는 모두 `/api/sync` 아래입니다. 읽기와 관리자 응답은 브라우저에 `Cache-Control: no-store`로 보냅니다.
 
 | 요청 | 동작 |
 | --- | --- |
@@ -376,7 +376,7 @@ await __landmarkDev.forgetFolderSids('<공유 ID>', 2);
 
 #### API·크기·한도와 운영 확인
 
-아래 경로는 `/api/sync` 아래입니다. 모두 3단계 세션을 사용하며 `Cache-Control: private, no-store`로 응답합니다.
+아래 경로는 `/api/sync` 아래입니다. 모두 3단계 세션을 사용하며 `Cache-Control: no-store`로 응답합니다.
 
 | 요청 | 하는 일 | 성공 |
 | --- | --- | --- |
@@ -541,7 +541,7 @@ yarn build:viewer && VITE_SYNC_DEV_FAKE=1 wrangler pages dev --d1 DB --port 8795
 
 #### API·크기·한도와 운영 확인
 
-에이전트 API는 `Authorization: Bearer <연결 토큰>`으로 호출합니다. 경로·메서드를 찾은 다음 `Origin` 헤더가 있으면 `403 origin` → DB 바인딩이 없으면 `503 config` → 스키마 확인 → `AGENT_API=off` 검사 → 토큰·허용 계정·범위 검사 → 사용자별 하루 한도 순서입니다. CORS를 열지 않으며 응답은 `Cache-Control: private, no-store`입니다.
+에이전트 API는 `Authorization: Bearer <연결 토큰>`으로 호출합니다. 경로·메서드를 찾은 다음 `Origin` 헤더가 있으면 `403 origin` → DB 바인딩이 없으면 `503 config` → 스키마 확인 → `AGENT_API=off` 검사 → 토큰·허용 계정·범위 검사 → 사용자별 하루 한도 순서입니다. CORS를 열지 않으며 응답은 `Cache-Control: no-store`입니다.
 
 | 요청 | 범위·본문 | 하루 한도(사용자) | 성공 |
 | --- | --- | --- | --- |

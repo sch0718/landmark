@@ -1,11 +1,4 @@
-import {
-  googleCerts,
-  socialKeys,
-  type CertSource,
-  type SocialProvider,
-} from '@sch0718/firebase-session/worker';
 import type { MeetDb } from '../meet/db';
-import { globalFetch } from '../handler';
 export type SyncEnv = {
   DB?: MeetDb;
   IP_HASH_SALT?: string;
@@ -34,23 +27,3 @@ export type SyncContext = {
   waitUntil(p: Promise<unknown>): void;
   params: Record<string, string | string[]>;
 };
-export type SyncDeps = {
-  now(): number;
-  fetch: typeof fetch;
-  random(n: number): Uint8Array;
-  uuid(): string;
-  certs: CertSource;
-  socialKeys: Record<SocialProvider, CertSource>;
-  log(line: string): void;
-};
-export function productionDeps(): SyncDeps {
-  return {
-    now: Date.now,
-    fetch: globalFetch,
-    random: (n) => crypto.getRandomValues(new Uint8Array(n)),
-    uuid: () => crypto.randomUUID(),
-    certs: googleCerts(globalFetch),
-    socialKeys: socialKeys(globalFetch),
-    log: (line) => console.log(line),
-  };
-}

@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { socialAuthorizeUrl, socialNonce } from '@sch0718/firebase-session/client';
-import { base64url } from '@sch0718/firebase-session/worker';
+import { base64url, defaultDeps } from '@sch0718/firebase-session/worker';
 import { handleSync } from 'src/server/library-sync/router';
-import { productionDeps } from 'src/server/library-sync/env';
 import { createTestD1 } from '@sch0718/firebase-session/testing/d1';
 it.each([
   ['kakao', 'kakao:dev-me,naver:dev-me'],
@@ -11,7 +10,7 @@ it.each([
   ['kakao', undefined],
 ] as const)('가짜 %s 로그인에 서버 설정(%s, 없으면 열림)을 연결한다', async (provider, allowed) => {
   const db = createTestD1();
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const env = { DB: db, SYNC_DEV_FAKE_SOCIAL: '1', ALLOWED_ACCOUNTS: allowed, LIBRARY_SYNC: '' };
   const call = (path: string, init?: RequestInit) =>
@@ -96,7 +95,7 @@ it.each([
 });
 
 it('운영 요청에는 가짜 공급자를 열지 않는다', async () => {
-  const deps = productionDeps();
+  const deps = defaultDeps();
   deps.log = () => {};
   const response = await handleSync(
     {

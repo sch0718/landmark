@@ -1,8 +1,8 @@
 import { socialAuthorizeUrl, socialNonce } from '@sch0718/firebase-session/client';
-import { base64url } from '@sch0718/firebase-session/worker';
+import { base64url, defaultDeps } from '@sch0718/firebase-session/worker';
 import { handleAgent } from '../../src/server/agent/router';
 import { handleSync } from '../../src/server/library-sync/router';
-import { productionDeps, type SyncEnv } from '../../src/server/library-sync/env';
+import type { SyncEnv } from '../../src/server/library-sync/env';
 import { createTestD1 } from '@sch0718/firebase-session/testing/d1';
 export function createSyncMemoryServer(extra: Partial<SyncEnv> = {}) {
   const db = createTestD1();
@@ -12,7 +12,7 @@ export function createSyncMemoryServer(extra: Partial<SyncEnv> = {}) {
     ALLOWED_ACCOUNTS: 'kakao:dev-me,naver:dev-me',
     ...extra,
   };
-  const deps = productionDeps();
+  const deps = defaultDeps();
   const logs: string[] = [];
   deps.log = (line) => {
     logs.push(line);

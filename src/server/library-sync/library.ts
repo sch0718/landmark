@@ -1,3 +1,4 @@
+import { HttpError } from '@sch0718/firebase-session/worker';
 import {
   decodeItem,
   isDeleted,
@@ -14,7 +15,6 @@ import { keepMissingFields, mergeItem } from '../../domain/library-sync/merge';
 import type { Trip } from '../../schema/trip';
 import type { MeetDb } from '../meet/db';
 import type { SyncUser } from './auth';
-import { SyncHttpError } from './http';
 export const TOMBSTONE_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 export const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const PULL_MAX_LIMIT = 500;
@@ -71,7 +71,7 @@ export async function readMe(db: MeetDb, user: SyncUser): Promise<MeReply> {
 }
 export type PullQuery = { since: number; after: string; limit: number; deviceId: string | null };
 function invalid(path: string): never {
-  throw new SyncHttpError(422, 'invalid', { path });
+  throw new HttpError(422, 'invalid', { path });
 }
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -418,7 +418,7 @@ export async function pushItems(
       ],
     };
   }
-  throw new SyncHttpError(409, 'busy');
+  throw new HttpError(409, 'busy');
 }
 export async function purgeTombstones(db: MeetDb, userId: string, now: number): Promise<number> {
   const rows = (

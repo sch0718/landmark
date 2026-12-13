@@ -1,3 +1,4 @@
+import { HttpError } from '@sch0718/firebase-session/worker';
 import { decodeCompressedJson } from '../../domain/codec';
 import {
   agentDocProblem,
@@ -8,7 +9,6 @@ import { importedItemProblem } from '../../domain/share/agent-import-check';
 import { dayPoints } from '../../domain/share/check-share-trip';
 import { validateShareValue } from '../../domain/share/read-share';
 import { legKey } from '../../domain/trips/query';
-import { SyncHttpError } from '../library-sync/http';
 import type { MeetDb } from '../meet/db';
 
 export const INBOX_MAX_PENDING = 20;
@@ -38,7 +38,7 @@ function isBase64Url(value: unknown, min: number, max: number): value is string 
 
 export function parseInboxBody(value: unknown): InboxBody {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new SyncHttpError(422, 'invalid');
+    throw new HttpError(422, 'invalid');
   }
   const body = value as Record<string, unknown>;
   const keys = Object.keys(body);
@@ -49,7 +49,7 @@ export function parseInboxBody(value: unknown): InboxBody {
     !isBase64Url(body.key, 43, 43) ||
     !isBase64Url(body.d, 1, AGENT_INBOX_LIMITS.hashChars)
   ) {
-    throw new SyncHttpError(422, 'invalid');
+    throw new HttpError(422, 'invalid');
   }
   return { v: 1, key: body.key, d: body.d };
 }
@@ -64,16 +64,16 @@ export async function checkInboxDoc(
       maxBytes: AGENT_INBOX_LIMITS.decodedBytes,
     });
   } catch {
-    throw new SyncHttpError(422, 'invalid', { reason: 'corrupt' });
+    throw new HttpError(422, 'invalid', { reason: 'corrupt' });
   }
   const rawProblem = agentRawProblem(json);
-  if (rawProblem) throw new SyncHttpError(422, 'invalid', { reason: rawProblem });
+  if (rawProblem) throw new HttpError(422, 'invalid', { reason: rawProblem });
   const result = validateShareValue(json, AGENT_INBOX_LIMITS.places);
-  if (!result.ok) throw new SyncHttpError(422, 'invalid', { reason: result.error });
+  if (!result.ok) throw new HttpError(422, 'invalid', { reason: result.error });
   const doc = result.doc;
-  if (doc.version === 1) throw new SyncHttpError(422, 'invalid', { reason: 'not-trip' });
+  if (doc.version === 1) throw new HttpError(422, 'invalid', { reason: 'not-trip' });
   const problem = agentDocProblem(doc);
-  if (problem) throw new SyncHttpError(422, 'invalid', { reason: problem });
+  if (problem) throw new HttpError(422, 'invalid', { reason: problem });
 
   const trip = doc.trips[0]!;
   const actualLegs = new Set<string>();
@@ -88,10 +88,10 @@ export async function checkInboxDoc(
       (key) => !actualLegs.has(key),
     )
   ) {
-    throw new SyncHttpError(422, 'invalid', { reason: 'leg-modes' });
+    throw new HttpError(422, 'invalid', { reason: 'leg-modes' });
   }
   const importProblem = importedItemProblem(doc);
-  if (importProblem) throw new SyncHttpError(422, 'invalid', { reason: importProblem });
+  if (importProblem) throw new HttpError(422, 'invalid', { reason: importProblem });
   return {
     title: trip.title || doc.title,
     startDate: trip.startDate,
@@ -163,7 +163,7 @@ export async function putInbox(
   // 같은 키 경쟁에서 진 요청은 0행 또는 UNIQUE 충돌 뒤에 승자의 항목을 돌려준다.
   const winner = await findPendingInbox(db, p.userId, body.key, now);
   if (winner) return winner;
-  throw new SyncHttpError(409, 'inbox-full');
+  throw new HttpError(409, 'inbox-full');
 }
 
 export async function listInbox(db: MeetDb, userId: string, now: number): Promise<InboxMeta[]> {

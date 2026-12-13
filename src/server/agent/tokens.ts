@@ -1,8 +1,6 @@
-import { base64url } from '@sch0718/firebase-session/worker';
+import { base64url, HttpError, type SessionDeps } from '@sch0718/firebase-session/worker';
 import type { MeetDb } from '../meet/db';
 import { hashToken } from '../meet/tokens';
-import type { SyncDeps } from '../library-sync/env';
-import { SyncHttpError } from '../library-sync/http';
 
 export const AGENT_SCOPES = [
   'inbox:write',
@@ -39,11 +37,11 @@ export type AgentTokenRow = {
 
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function newAgentToken(deps: Pick<SyncDeps, 'random'>): string {
+export function newAgentToken(deps: Pick<SessionDeps, 'random'>): string {
   return 'lmk_' + base64url(deps.random(32));
 }
 
-export function newAgentTokenId(deps: Pick<SyncDeps, 'random'>): string {
+export function newAgentTokenId(deps: Pick<SessionDeps, 'random'>): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
   let id = '';
   while (id.length < 12) {
@@ -57,7 +55,7 @@ export function newAgentTokenId(deps: Pick<SyncDeps, 'random'>): string {
 
 export function parseIssueBody(value: unknown): { name: string; scopes: AgentScope[] } {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new SyncHttpError(422, 'invalid');
+    throw new HttpError(422, 'invalid');
   const body = value as Record<string, unknown>;
   if (
     Object.keys(body).some((key) => key !== 'name' && key !== 'scopes') ||
@@ -71,10 +69,10 @@ export function parseIssueBody(value: unknown): { name: string; scopes: AgentSco
       AGENT_SCOPES.some((allowed) => allowed === scope),
     )
   )
-    throw new SyncHttpError(422, 'invalid');
+    throw new HttpError(422, 'invalid');
   const scopes = body.scopes;
   if (scopes.includes('library:write') && !scopes.includes('library:read'))
-    throw new SyncHttpError(422, 'invalid');
+    throw new HttpError(422, 'invalid');
   return {
     name: body.name.trim(),
     scopes: AGENT_SCOPES.filter((scope) => scopes.includes(scope)),
@@ -85,7 +83,7 @@ export async function issueAgentToken(
   db: MeetDb,
   userId: string,
   input: { name: string; scopes: AgentScope[] },
-  deps: Pick<SyncDeps, 'random' | 'now'>,
+  deps: Pick<SessionDeps, 'random' | 'now'>,
 ): Promise<{ token: string; row: AgentTokenRow }> {
   const now = deps.now();
   await pruneAgentTokens(db, userId, now);
@@ -118,7 +116,7 @@ export async function issueAgentToken(
       AGENT_TOKEN_MAX_ACTIVE,
     )
     .run();
-  if (result.meta.changes === 0) throw new SyncHttpError(409, 'too-many-tokens');
+  if (result.meta.changes === 0) throw new HttpError(409, 'too-many-tokens');
   return { token, row };
 }
 

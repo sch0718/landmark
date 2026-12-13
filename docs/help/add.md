@@ -1,5 +1,7 @@
 # 장소 추가
 
+<!-- 이 파일은 yarn build:motion으로 생성합니다. 문구는 scripts/motion/help-pages.mjs에서 고칩니다. -->
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../../public/help/img/add-dark.svg">

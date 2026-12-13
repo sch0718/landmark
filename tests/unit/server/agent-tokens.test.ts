@@ -1,4 +1,10 @@
 // @vitest-environment node
+import {
+  defaultDeps,
+  errorResponse,
+  HttpError,
+  type SessionDeps,
+} from '@sch0718/firebase-session/worker';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireAgentToken } from 'src/server/agent/auth';
 import {
@@ -16,8 +22,7 @@ import {
   pruneAgentTokens,
   revokeAgentToken,
 } from 'src/server/agent/tokens';
-import { productionDeps, type SyncContext, type SyncDeps } from 'src/server/library-sync/env';
-import { SyncHttpError, syncError } from 'src/server/library-sync/http';
+import type { SyncContext } from 'src/server/library-sync/env';
 import { counterKey } from 'src/server/library-sync/limits';
 import { hashIp, hashToken } from 'src/server/meet/tokens';
 import { createSyncMemoryServer } from '../../helpers/sync-memory-server';
@@ -25,7 +30,7 @@ import { createSyncMemoryServer } from '../../helpers/sync-memory-server';
 const DAY = 24 * 60 * 60 * 1000;
 const input = { name: '시험 연결', scopes: ['inbox:write', 'share:create'] as AgentScope[] };
 let server: ReturnType<typeof createSyncMemoryServer>;
-let deps: SyncDeps;
+let deps: SessionDeps;
 let ctx: SyncContext;
 let userId: string;
 let now: number;
@@ -39,7 +44,7 @@ beforeEach(async () => {
   now = Date.UTC(2026, 10, 1);
   logs = [];
   deps = {
-    ...productionDeps(),
+    ...defaultDeps(),
     now: () => now,
     fetch: async () => {
       throw Error('시험에서 외부 요청은 허용하지 않아요');
@@ -76,8 +81,8 @@ async function failure(pending: Promise<unknown>, status: number, code: string) 
   } catch (error) {
     caught = error;
   }
-  expect(caught instanceof SyncHttpError).toBe(true);
-  const response = syncError(caught)!;
+  expect(caught instanceof HttpError).toBe(true);
+  const response = errorResponse(caught);
   expect(response.status).toBe(status);
   const output = await response.text();
   for (const secret of secrets) {

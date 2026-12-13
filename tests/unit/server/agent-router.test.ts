@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { defaultDeps } from '@sch0718/firebase-session/worker';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,6 @@ import { encodeShareHash, hashDoc } from 'src/share-viewer/encode';
 import type { ShareDocV2 } from 'src/schema/share';
 import { AGENT_LIMITS, issueAgentToken, type AgentScope } from 'src/server/agent/tokens';
 import { pullChanges, parsePullQuery } from 'src/server/library-sync/library';
-import { productionDeps } from 'src/server/library-sync/env';
 import { counterKey } from 'src/server/library-sync/limits';
 import { hashToken } from 'src/server/meet/tokens';
 import { handleShareOpen } from 'src/server/share/handlers';
@@ -43,7 +43,7 @@ async function issueLibrary(scopes: AgentScope[]) {
     server.db,
     row!.user_id,
     { name: '보관함 도우미', scopes },
-    productionDeps(),
+    defaultDeps(),
   );
   secrets.push(issued.token);
   return issued.token;

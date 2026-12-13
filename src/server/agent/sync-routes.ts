@@ -1,7 +1,6 @@
-import { readJson } from '@sch0718/firebase-session/worker';
+import { HttpError, json, readJson, type SessionDeps } from '@sch0718/firebase-session/worker';
 import { requireBackupUser } from '../library-sync/backup';
-import type { SyncContext, SyncDeps } from '../library-sync/env';
-import { SyncHttpError, syncJson } from '../library-sync/http';
+import type { SyncContext } from '../library-sync/env';
 import { requireCounter } from '../library-sync/limits';
 import type { SyncRoute } from '../library-sync/router';
 import { listChanges } from './changes';
@@ -17,7 +16,7 @@ import {
   revokeAgentToken,
 } from './tokens';
 
-async function inboxReader(ctx: SyncContext, deps: SyncDeps) {
+async function inboxReader(ctx: SyncContext, deps: SessionDeps) {
   const user = await requireBackupUser(ctx, deps);
   const now = deps.now();
   await requireCounter(ctx.env.DB!, 'agent-inbox-read', user.userId, now, AGENT_LIMITS.inboxRead);
@@ -33,7 +32,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     async run(ctx, deps) {
       const user = await requireBackupUser(ctx, deps);
       const enabled = ctx.env.AGENT_API !== 'off';
-      return syncJson(200, {
+      return json(200, {
         enabled,
         canCreate: enabled && ctx.env.LIBRARY_SYNC !== 'off',
         maxActive: AGENT_TOKEN_MAX_ACTIVE,
@@ -46,7 +45,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     path: /^\/v1\/agent\/tokens$/,
     pattern: '/v1/agent/tokens',
     async run(ctx, deps) {
-      if (ctx.env.AGENT_API === 'off') throw new SyncHttpError(503, 'off');
+      if (ctx.env.AGENT_API === 'off') throw new HttpError(503, 'off');
       const user = await requireBackupUser(ctx, deps);
       const now = deps.now();
       await requireCounter(
@@ -59,7 +58,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
       const input = parseIssueBody(await readJson(ctx.request, 4096));
       const { token, row } = await issueAgentToken(ctx.env.DB!, user.userId, input, deps);
       ctx.waitUntil(pruneAgentTokens(ctx.env.DB!, user.userId, now).catch(() => undefined));
-      return syncJson(201, {
+      return json(201, {
         token,
         id: row.id,
         name: row.name,
@@ -76,8 +75,8 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     async run(ctx, deps, params) {
       const user = await requireBackupUser(ctx, deps);
       if (!(await revokeAgentToken(ctx.env.DB!, user.userId, params[0]!, deps.now())))
-        throw new SyncHttpError(404, 'not-found');
-      return syncJson(204, null);
+        throw new HttpError(404, 'not-found');
+      return json(204, null);
     },
   },
   {
@@ -89,7 +88,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
       const { user, now } = await inboxReader(ctx, deps);
       const items = await listInbox(ctx.env.DB!, user.userId, now);
       ctx.waitUntil(pruneInbox(ctx.env.DB!, now).catch(() => undefined));
-      return syncJson(200, { items });
+      return json(200, { items });
     },
   },
   {
@@ -100,8 +99,8 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     async run(ctx, deps, params) {
       const { user, now } = await inboxReader(ctx, deps);
       const item = await readInboxItem(ctx.env.DB!, user.userId, params[0]!, now);
-      if (!item) throw new SyncHttpError(404, 'not-found');
-      return syncJson(200, item);
+      if (!item) throw new HttpError(404, 'not-found');
+      return json(200, item);
     },
   },
   {
@@ -112,8 +111,8 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     async run(ctx, deps, params) {
       const user = await requireBackupUser(ctx, deps);
       if (!(await deleteInboxItem(ctx.env.DB!, user.userId, params[0]!)))
-        throw new SyncHttpError(404, 'not-found');
-      return syncJson(204, null);
+        throw new HttpError(404, 'not-found');
+      return json(204, null);
     },
   },
   {
@@ -123,7 +122,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     allowWhenOff: true,
     async run(ctx, deps) {
       const { user, now } = await inboxReader(ctx, deps);
-      return syncJson(200, { changes: await listChanges(ctx.env.DB!, user.userId, now) });
+      return json(200, { changes: await listChanges(ctx.env.DB!, user.userId, now) });
     },
   },
   {
@@ -134,7 +133,7 @@ export const AGENT_SYNC_ROUTES: SyncRoute[] = [
     async run(ctx, deps) {
       const { user, now } = await inboxReader(ctx, deps);
       const target = parseUndoBody(await readJson(ctx.request, 8192));
-      return syncJson(200, await undoChanges(ctx.env.DB!, user, target, now));
+      return json(200, await undoChanges(ctx.env.DB!, user, target, now));
     },
   },
 ];
